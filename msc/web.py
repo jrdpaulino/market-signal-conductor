@@ -2,6 +2,7 @@
 import base64
 import hmac
 import json
+import logging
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -112,7 +113,7 @@ async function load(){
  $('gate').textContent=s.gate.passed?'Gate: PASSED. Live trading code may be considered.':('Gate: closed. '+s.gate.reasons.join('; ')+'.');
 }
 $('theme').onclick=()=>mscTheme.cycle();mscTheme.apply();
-$('run').onclick=async()=>{$('runmsg').textContent='running…';const r=await fetch('/api/run',{method:'POST'});$('runmsg').textContent=r.ok?'done':'failed';load()};
+$('run').onclick=async()=>{$('runmsg').textContent='running…';const r=await fetch('/api/run',{method:'POST'});$('runmsg').textContent=r.ok?'done':(await r.text()).slice(0,200);load()};
 async function quotes(){
  const q=$('quotes');try{const d=await (await fetch('/api/quotes')).json();q.replaceChildren();
   if(!d.rows.length){q.append(el('span','Index quotes unavailable right now.','mut'));return}
@@ -122,6 +123,9 @@ async function quotes(){
    c.append(el('div',r.source+', '+r.asof,'s'));q.append(c)})}catch(e){q.replaceChildren(el('span','Index quotes unavailable right now.','mut'))}}
 load();setInterval(load,60000);quotes();setInterval(quotes,60000);
 </script></body></html>"""
+
+
+log = logging.getLogger(__name__)
 
 
 def make_handler(conductor, cfg, run_lock):
@@ -184,6 +188,9 @@ def make_handler(conductor, cfg, run_lock):
                     return self._send(409, "a run is already in progress", "text/plain")
                 try:
                     conductor.run_day()
+                except Exception as exc:
+                    log.exception("manual run failed")
+                    return self._send(500, f"run failed: {type(exc).__name__}: {exc}", "text/plain")
                 finally:
                     run_lock.release()
                 return self._send(200, json.dumps({"ok": True}), "application/json")
