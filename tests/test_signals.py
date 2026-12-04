@@ -1,4 +1,5 @@
 import json
+from msc.http import HttpError
 import os
 import tempfile
 import unittest
@@ -259,6 +260,29 @@ class MacroTests(unittest.TestCase):
         self.assertLess(macro_fred.MacroCurve().collect(inv)[0].score, -0.5)
         steep = ctx_for({"fredgraph": "DATE,X\n2026-11-19,1.20"})
         self.assertGreater(macro_fred.MacroCurve().collect(steep)[0].score, 0.5)
+
+    def test_fred_timeout_falls_back_to_last_good_copy_and_downloads_once(self):
+        calls = []
+
+        class Http:
+            fail = False
+
+            def get(self, url, params=None, **kw):
+                calls.append((params["id"], kw.get("timeout")))
+                if self.fail:
+                    raise HttpError(0, "network error: The read operation timed out")
+                return "DATE,X\n2026-11-19,0.5"
+        ctx = ctx_for({})
+        ctx.http = Http()
+        macro_fred.fetch_series(ctx, "VIXCLS")
+        macro_fred.fetch_series(ctx, "VIXCLS")
+        self.assertEqual(len(calls), 1)                              # shared within the run
+        self.assertEqual(calls[0][1], macro_fred.FRED_TIMEOUT)
+        ctx.store.__dict__.pop("_fred_downloads")                    # next run: FRED times out
+        ctx.http.fail = True
+        self.assertEqual(macro_fred.fetch_series(ctx, "VIXCLS")[-1][1], 0.5)
+        with self.assertRaises(HttpError):                           # no saved copy -> still an error
+            macro_fred.fetch_series(ctx, "ICSA")
 
     def test_curve_survives_one_series_failing_with_lower_confidence(self):
         class Http:

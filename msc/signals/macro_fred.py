@@ -74,11 +74,40 @@ def _parse_fred_csv(text):
     return sorted(rows)
 
 
+FRED_TIMEOUT = 90     # seconds per attempt; the longer series are big files and FRED is sometimes slow
+FRED_RETRIES = 2
+
+
+def download_series(ctx, series_id):
+    """CSV text for a series: one download per series per run; if FRED fails, the last good copy kept in the store
+    (the staleness check in fetch_series still rejects it once it is too old)."""
+    cache = ctx.store.__dict__.setdefault("_fred_downloads", {})     # lives as long as the store: one run, one test
+    key = (series_id, ctx.day)
+    if key in cache:
+        return cache[key]
+    try:
+        text = ctx.http.get(FRED_CSV, params={"id": series_id}, retries=FRED_RETRIES, timeout=FRED_TIMEOUT)
+    except Exception:
+        saved = ctx.store.kv_get("fred_csv:" + series_id)
+        if not saved:
+            raise
+        text = saved
+    else:
+        saved = ctx.store.__dict__.setdefault("_fred_saved", {})
+        if saved.get(series_id) != text:                 # a replay serves the same text every day: write it once
+            ctx.store.kv_set("fred_csv:" + series_id, text)
+            saved[series_id] = text
+    if len(cache) >= 32:
+        cache.clear()
+    cache[key] = text
+    return text
+
+
 def fetch_series(ctx, series_id, lag_days=0, stale_days=STALE_DAYS):
     """History available on ctx.day, or raise if the series is empty or stale.
     lag_days: a reading counts only once that many days have passed since its date (release delay)."""
     cutoff = (date.fromisoformat(ctx.day) - timedelta(days=lag_days)).isoformat()
-    all_rows = parse_fred_csv(ctx.http.get(FRED_CSV, params={"id": series_id}))
+    all_rows = parse_fred_csv(download_series(ctx, series_id))
     rows = all_rows[:bisect_right(all_rows, (cutoff, float("inf")))]      # readings dated on or before the cutoff
     if not rows:
         raise RuntimeError(f"FRED {series_id}: no usable data")
