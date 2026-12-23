@@ -6,6 +6,7 @@ from .calibration import apply_calibration, fit_calibration
 from .company import Companies
 from .execution.gate import check_gate, track_record
 from .quotes import Quotes
+from .models import is_placeholder
 from .markov import REGIMES, STOCK_STATES, RegimeModel, StockModel, logpdf
 from .signals.base import Context
 
@@ -92,6 +93,8 @@ class Conductor:
         existing = self.store.latest_stock_beliefs(before=day)
         touched = 0
         for t in sorted(set(by_ticker) | set(existing)):
+            if is_placeholder(t):                           # "NONE" is not a stock; old rows stay but go no further
+                continue
             belief = existing[t][1] if t in existing else [1 / 3] * 3
             obs = self._by_signal(by_ticker.get(t, []), weights)
             if obs:
@@ -207,7 +210,8 @@ class Conductor:
         evidence = {k[3:]: v for k, v in self.store.kv_prefix("ev:").items()}
         cutoff = latest[0] if latest else ""
         recent = {t for t, e in evidence.items() if cutoff and e["day"] >= _days_before(cutoff, 30)}
-        ranked = sorted(((t, v[2], v[1], v[0]) for t, v in stocks.items() if t in recent), key=lambda x: -x[1])
+        ranked = sorted(((t, v[2], v[1], v[0]) for t, v in stocks.items()
+                         if t in recent and not is_placeholder(t)), key=lambda x: -x[1])
         strong = [x for x in ranked if x[1] > 0][:10]
         weak = [x for x in ranked[::-1] if x[1] < 0][:10]
         info = self.companies.lookup([x[0] for x in strong + weak])

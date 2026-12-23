@@ -1,6 +1,19 @@
 """Shared data types."""
 from dataclasses import dataclass, field
 
+# What filers type when a company has no symbol. "NA" is left out on purpose: it is a real Nasdaq ticker.
+NO_SYMBOL = {"", "NONE", "N/A", "N.A", "NOT APPLICABLE"}
+
+
+def is_placeholder(symbol):
+    """True when a ticker field says "no symbol" (NONE, N/A, [none], -) instead of naming a stock."""
+    s = symbol.upper()
+    while s and not s[0].isalnum():
+        s = s[1:]
+    while s and not s[-1].isalnum():
+        s = s[:-1]
+    return s in NO_SYMBOL
+
 
 @dataclass
 class Observation:
