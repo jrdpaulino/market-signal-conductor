@@ -203,6 +203,17 @@ class PriceAndEvidenceTests(unittest.TestCase):
         self.assertEqual([x["ticker"] for x in t["strongest"]], ["AAPL"])
         self.assertEqual(t["strongest"][0]["evidence"], ["fixed"])
 
+    def test_stored_placeholder_ticker_is_hidden_and_not_carried_forward(self):
+        c = conductor([Fixed(0.8)])
+        c.run_day(day(0))
+        c.store.set_stock_belief(day(0), "NONE", [0.0, 0.1, 0.9], 0.9)      # left behind by an older version
+        c.store.kv_set("ev:NONE", {"day": day(0), "signals": ["sec_filings"]})
+        self.assertEqual([x["ticker"] for x in c.state()["tilts"]["strongest"]], ["AAPL"])
+        c.run_day(day(1))
+        stocks = c.store.latest_stock_beliefs()
+        self.assertEqual((stocks["NONE"][0], stocks["AAPL"][0]), (day(0), day(1)))
+        self.assertEqual([x["ticker"] for x in c.state()["tilts"]["strongest"]], ["AAPL"])
+
     def test_error_messages_say_what_failed(self):
         from msc.signals import journals_news, social
         from tests.test_signals import ctx_for

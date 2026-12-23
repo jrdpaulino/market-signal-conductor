@@ -253,6 +253,7 @@ history. Assumed P(market up over the horizon) per state: 0.62, 0.60, 0.52, 0.42
 **Layer 2, `StockModel`.** Three states per ticker (weak, neutral, strong). The transition matrix is a mixture of
 regime-specific matrices weighted by the layer-1 belief. A stock's tilt is P(strong) minus P(weak). Stocks with no
 evidence drift back toward neutral, and the dashboard lists only tickers with evidence in the last 30 days.
+Placeholders that filers enter when a company has no symbol ("NONE", "N/A") are never treated as a stock.
 
 **Reliability weights (`weights.py`).** Start at 0.30. After at least 12 market-level readings with a known outcome,
 weight = clip(0.30 + 3 x shrunk correlation, 0, 1), where the correlation is between a signal's past scores and the

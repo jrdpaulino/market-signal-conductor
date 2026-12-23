@@ -5,6 +5,9 @@ Market level: the share of insider dollars that are purchases over the last 30 d
 history. The market reading stays silent (confidence 0) until 60 days of history exist, so it never leans on a
 baseline we made up.
 
+Companies without a symbol (the filing says "NONE" or "N/A") count toward the market-level share but are never scored
+as a stock: unrelated companies would be lumped together under one name.
+
 Sales are counted only for the market-level share; they are mostly pre-planned and noisy, so they are not scored
 per ticker.
 """
@@ -13,7 +16,7 @@ import statistics
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
 
-from ..models import Observation
+from ..models import Observation, is_placeholder
 from .base import Signal, register
 
 BASE = "https://www.sec.gov/Archives/"
@@ -68,6 +71,8 @@ def day_aggregate(transactions):
             agg["sell_usd"] += t["usd"]
         elif not t["planned"]:
             agg["buy_usd"] += t["usd"]
+            if is_placeholder(t["ticker"]):
+                continue
             rec = agg["tickers"].setdefault(t["ticker"], {"buy": 0.0, "insiders": []})
             rec["buy"] += t["usd"]
             if t["owner"] not in rec["insiders"]:
@@ -114,6 +119,8 @@ class SecFilings(Signal):
         merged = {}
         for agg in recent:
             for t, rec in agg["tickers"].items():
+                if is_placeholder(t):                     # days saved before placeholders were filtered out
+                    continue
                 m = merged.setdefault(t, {"buy": 0.0, "insiders": set()})
                 m["buy"] += rec["buy"]
                 m["insiders"].update(rec["insiders"])

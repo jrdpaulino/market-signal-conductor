@@ -90,6 +90,22 @@ class SecTests(unittest.TestCase):
         market = [o for o in obs if o.scope == "market"][0]
         self.assertEqual(market.confidence, 0.0)                   # no baseline yet: stays silent
 
+    def test_placeholder_symbols_are_not_stocks_but_count_in_the_market_share(self):
+        for text in ("NONE", "none", "[N/A]", "N.A.", "-"):
+            agg = sec_filings.day_aggregate(sec_filings.parse_form4(FORM4.replace("nvda", text)))
+            self.assertEqual(agg["tickers"], {}, text)
+            self.assertEqual((round(agg["buy_usd"]), round(agg["sell_usd"])), (200000, 1000), text)
+        for real in ("NA", "BRK.B", "NVDA"):
+            agg = sec_filings.day_aggregate(sec_filings.parse_form4(FORM4.replace("nvda", real)))
+            self.assertEqual(list(agg["tickers"]), [real])
+
+    def test_placeholder_saved_on_an_earlier_day_is_ignored(self):
+        ctx = ctx_for({"daily-index": INDEX, "edgar/data/1234567": FORM4})
+        rec = {"buy": 9e5, "insiders": ["1", "2"]}
+        ctx.store.kv_set("sec:day:2026-11-18", {"buy_usd": 9e5, "sell_usd": 0.0, "tickers": {"NONE": rec}})
+        keys = [o.key for o in sec_filings.SecFilings().collect(ctx) if o.scope == "ticker"]
+        self.assertEqual(keys, ["NVDA"])
+
     def test_requires_contact_email(self):
         with self.assertRaises(RuntimeError):
             sec_filings.SecFilings().collect(ctx_for({}, sec_user_agent="nobody"))
